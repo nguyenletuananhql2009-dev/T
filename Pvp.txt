@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Monster Slayer: Extreme Edition</title>
+    <style>
+        :root { --p: #2c3e50; --d: #e74c3c; --s: #27ae60; --w: #f1c40f; --b: #3498db; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #1a202c; display: flex; justify-content: center; margin: 0; padding: 10px; color: white; }
+        #game-box { background: #2d3748; width: 650px; border-radius: 12px; overflow: hidden; position: relative; border: 2px solid #4a5568; }
+        
+        .screen { display: none; padding: 15px; animation: fadeIn 0.4s; }
+        .active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .header { background: #1a202c; padding: 5px 15px; display: flex; justify-content: space-between; font-size: 13px; border-bottom: 1px solid #4a5568; font-weight: bold; }
+        
+        .lvl-normal { color: var(--w); font-weight: 900; }
+        .lvl-boss { color: #ff0000; font-weight: 900; }
+        .lvl-final { color: #ff0000; font-weight: 900; animation: blink-text 0.5s infinite; }
+        @keyframes blink-text { 0% { opacity: 1; } 50% { opacity: 0.2; } 100% { opacity: 1; } }
+
+        #cash-label { color: var(--w); font-weight: 900; }
+        #gems-label { color: var(--b); font-weight: 900; }
+
+        .battle-arena { height: 220px; background: #2d3748; padding: 10px 20px; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+        .entity-row { display: flex; align-items: center; width: 100%; position: relative; }
+        .enemy-row { justify-content: flex-end; }
+        .player-row { justify-content: flex-start; }
+        
+        .avatar { font-size: 70px; filter: drop-shadow(0 0 10px rgba(0,0,0,0.3)); transition: 0.1s; position: relative; }
+        .hit-effect { animation: hitAnim 0.3s ease-in-out; filter: drop-shadow(0 0 15px red) sepia(1) saturate(5) hue-rotate(-50deg); }
+        
+        @keyframes hitAnim {
+            0% { transform: translate(0,0); }
+            20% { transform: translate(-8px, 5px); }
+            40% { transform: translate(8px, -5px); }
+            60% { transform: translate(-8px, -5px); }
+            80% { transform: translate(8px, 5px); }
+            100% { transform: translate(0,0); }
+        }
+
+        .hp-container { width: 220px; margin: 0 10px; display: flex; flex-direction: column; }
+        .hp-bg { background: #4a5568; height: 18px; border-radius: 4px; border: 2px solid #2d3748; overflow: hidden; }
+        .hp-fill { height: 100%; width: 100%; transition: width 0.4s, background-color 0.4s; }
+        .hp-text { font-size: 11px; margin-top: 1px; font-weight: bold; }
+
+        .action-text { font-weight: bold; font-size: 14px; height: 18px; transition: 0.3s; opacity: 0; margin: 1px 0; }
+        .show-action { opacity: 1; }
+
+        @keyframes blink-red { 0% { border-color: #2d3748; } 50% { border-color: #ff0000; box-shadow: 0 0 8px #ff0000; } 100% { border-color: #2d3748; } }
+        .critical { animation: blink-red 0.5s infinite; }
+
+        .weapon-section { padding: 6px; background: #1a202c; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; border-top: 1px solid #4a5568; }
+        .w-btn { 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            padding: 4px 0px; border: 1px solid #4a5568; border-radius: 4px; background: #2d3748; color: white; cursor: pointer; 
+            position: relative;
+        }
+        .w-btn:hover:not(:disabled) { background: #3d495d; }
+        .w-btn:disabled { opacity: 0.2; cursor: not-allowed; }
+        .w-btn .icon { font-size: 16px; } 
+        .w-btn .count { font-size: 9px; background: var(--d); padding: 0px 4px; border-radius: 6px; margin-top: 1px; }
+        .w-btn .cooldown-overlay { position: absolute; font-size: 10px; font-weight: bold; color: var(--w); background: rgba(0,0,0,0.6); width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; border-radius: 4px; }
+
+        .unbox-item { 
+            font-size: 25px; background: #fff; border-radius: 5px; padding: 5px; border: 1px solid #ccc; color: #000;
+            animation: gachaPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+        }
+        @keyframes gachaPop { 0% { transform: scale(0) rotate(-20deg); opacity: 0; } 100% { transform: scale(1) rotate(0deg); opacity: 1; } }
+
+        .win-title { font-family: Arial, sans-serif; font-weight: bold; font-size: 32px; color: var(--s); text-align: center; margin-top: 30px; }
+        .reward-text { font-family: Arial, sans-serif; font-weight: bold; font-size: 24px; text-align: center; margin: 15px 0; }
+        .btn-nav { padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; width: 80%; margin: 8px auto; display: block; }
+    </style>
+</head>
+<body>
+
+<div id="game-box">
+    <div id="screen-battle" class="screen active">
+        <div class="header">
+            <div id="lvl-display">LEVEL <span id="lvl">1</span></div>
+            <div>
+                <span id="cash-label">💵 <span id="cash">0</span></span> | 
+                <span id="gems-label">💎 <span id="gems">0</span></span>
+            </div>
+        </div>
+
+        <div class="battle-arena">
+            <div class="entity-row enemy-row">
+                <div class="hp-container">
+                    <div id="m-hp-box" class="hp-bg">
+                        <div id="m-hp-bar" class="hp-fill"></div>
+                    </div>
+                    <div id="m-action" class="action-text" style="text-align: right;"></div>
+                    <div class="hp-text" style="text-align: right;">❤️ <span id="m-hp-text">50</span></div>
+                </div>
+                <div class="avatar" id="m-avatar" onanimationend="this.classList.remove('hit-effect')">👾</div>
+            </div>
+
+            <div class="entity-row player-row">
+                <div class="avatar" id="p-avatar" onanimationend="this.classList.remove('hit-effect')">🧑‍🚀</div>
+                <div class="hp-container">
+                    <div id="p-action" class="action-text"></div>
+                    <div id="p-hp-box" class="hp-bg">
+                        <div id="p-hp-bar" class="hp-fill"></div>
+                    </div>
+                    <div class="hp-text" style="text-align: left;">❤️ <span id="p-hp-text">200</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="weapon-section" id="weapon-grid"></div>
+    </div>
+
+    <div id="screen-result" class="screen">
+        <div id="win-status" class="win-title">CHIẾN THẮNG!</div>
+        <div class="reward-text">+ <span id="reward-cash">0</span> 💵 | + <span id="reward-gems">0</span> 💎</div>
+        <button class="btn-nav" style="background:var(--w); color:#000" onclick="changeScreen('screen-shop')">🛒 Vào Cửa Hàng</button>
+        <button class="btn-nav" style="background:var(--s)" onclick="nextLevel()">⏭️ Level Tiếp Theo</button>
+    </div>
+
+    <div id="screen-shop" class="screen">
+        <h3 style="text-align:center">
+            VÍ TIỀN: 
+            <span style="color:var(--w); font-weight:900"><span id="shop-cash">0</span>💵</span> | 
+            <span style="color:var(--b); font-weight:900"><span id="shop-gems">0</span>💎</span>
+        </h3>
+        <div id="shop-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;"></div>
+        <button class="btn-nav" style="background:var(--p); color:white; margin-top:15px" onclick="nextLevel()">⏭️ Bắt đầu Trận đấu</button>
+    </div>
+
+    <div id="screen-unbox" class="screen" style="text-align:center">
+        <h2 style="color:var(--w)">BẠN NHẬN ĐƯỢC</h2>
+        <div id="unbox-list" style="display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:20px 0"></div>
+        <button class="btn-nav" style="background:var(--p); color:white" onclick="changeScreen('screen-shop')">Xác nhận</button>
+    </div>
+</div>
+
+<script>
+    const monsterData = {
+        1: { hp: 50, dmg: [5, 8], icon: "🐁" },
+        2: { hp: 60, dmg: [6, 9], icon: "🐓" },
+        3: { hp: 70, dmg: [7, 11], icon: "🦫" },
+        4: { hp: 80, dmg: [8, 12], icon: "🐇" },
+        5: { hp: 90, dmg: [9, 14], icon: "🪳" },
+        6: { hp: 100, dmg: [10, 15], icon: "🦭" },
+        7: { hp: 125, dmg: [13, 19], icon: "🦉" },
+        8: { hp: 150, dmg: [15, 23], icon: "🐏" },
+        9: { hp: 175, dmg: [18, 27], icon: "🦮" },
+        10: { hp: 200, dmg: [20, 30], icon: "🤖" },
+        11: { hp: 225, dmg: [23, 34], icon: "🐖" },
+        12: { hp: 250, dmg: [25, 38], icon: "🦘" },
+        13: { hp: 275, dmg: [28, 42], icon: "🦏" },
+        14: { hp: 300, dmg: [30, 45], icon: "🦍" },
+        15: { hp: 325, dmg: [33, 49], icon: "💩" },
+        16: { hp: 350, dmg: [35, 53], icon: "👽" },
+        17: { hp: 375, dmg: [38, 57], icon: "🦣" },
+        18: { hp: 400, dmg: [40, 60], icon: "🐃" },
+        19: { hp: 425, dmg: [43, 64], icon: "🦒" },
+        20: { hp: 450, dmg: [45, 68], icon: "☠️" },
+        21: { hp: 475, dmg: [48, 72], icon: "🐊" },
+        22: { hp: 500, dmg: [50, 75], icon: "🕷️" },
+        23: { hp: 550, dmg: [55, 83], icon: "🐍" },
+        24: { hp: 600, dmg: [60, 90], icon: "🦅" },
+        25: { hp: 800, dmg: [80, 99], icon: "🐉" }
+    };
+
+    const weapons = {
+        pin: { icon: "📌", dmg: [4, 4], count: Infinity },
+        ruler: { icon: "📏", dmg: [8, 11], count: 3 },
+        scissor: { icon: "✂️", dmg: [12, 16], count: 3 },
+        saw: { icon: "🪚", dmg: [20, 24], count: 3 },
+        hammer: { icon: "🔨", dmg: [31, 35], count: 0, cooldown: 1, maxUses: 2, currentUses: 0, currentCd: 0 },
+        knife: { icon: "🔪", dmg: [53, 59], count: 0, cooldown: 1, maxUses: 2, currentUses: 0, currentCd: 0 },
+        axe: { icon: "🪓", dmg: [68, 74], count: 0, cooldown: 1, maxUses: 2, currentUses: 0, currentCd: 0 },
+        sword: { icon: "🗡️", dmg: [86, 93], count: 0, cooldown: 1, maxUses: 2, currentUses: 0, currentCd: 0 },
+        fire: { icon: "🧨", dmg: [99, 125], count: 0, cooldown: 1, maxUses: 1, currentUses: 0, currentCd: 0 },
+        bomb: { icon: "💣", dmg: [170, 200], count: 0, cooldown: 2, maxUses: 1, currentUses: 0, currentCd: 0 },
+        shield: { icon: "🛡️", dmg: [20, 20], count: 0, block: true, cooldown: 1, maxUses: 1, currentUses: 0, currentCd: 0 },
+        med: { icon: "💊", dmg: [0, 0], count: 0, heal: true, cooldown: 3, maxUses: 1, currentUses: 0, currentCd: 0 }
+    };
+
+    const combos = [
+        { name: "Hạng đồng 🥉", cost: {cash: 50}, items: 8, prob: [{id:'saw', p:33}, {id:'scissor', p:33}, {id:'ruler', p:34}] },
+        { name: "Hạng bạc 🥈", cost: {cash: 100}, items: 8, prob: [{id:'knife', p:50}, {id:'hammer', p:50}] },
+        { name: "Hạng vàng 🥇", cost: {cash: 150}, items: 8, prob: [{id:'sword', p:50}, {id:'axe', p:50}] },
+        { name: "Combo Đặc biệt 🎁", cost: {cash: 325, gems: 30}, items: 16, prob: [
+            {id:'hammer', p:15}, {id:'knife', p:15}, {id:'sword', p:15}, {id:'axe', p:15}, {id:'fire', p:10}, {id:'shield', p:20}, {id:'med', p:10}
+        ]},
+        { name: "Combo nổ tung 💥", cost: {cash: 200, gems: 15}, items: 5, prob: [{id:'fire', p:60}, {id:'bomb', p:40}] },
+        { name: "Combo bảo vệ 🛡️", cost: {cash: 75, gems: 10}, items: 8, prob: [{id:'shield', p:60}, {id:'med', p:40}] }
+    ];
+
+    let player = { hp: 200, maxHp: 200, cash: 0, gems: 0, level: 1 };
+    let monster = { hp: 50, maxHp: 50 };
+    let isBusy = false;
+
+    function isBossLevel(lvl) { return [5, 10, 15, 20, 25].includes(lvl); }
+
+    function updateBars() {
+        const pPct = Math.max(0, (player.hp / player.maxHp) * 100);
+        const pBar = document.getElementById('p-hp-bar');
+        pBar.style.width = pPct + "%";
+        pBar.style.backgroundColor = `hsl(${pPct * 1.2}, 80%, 45%)`;
+        document.getElementById('p-hp-text').innerText = Math.ceil(player.hp);
+        document.getElementById('p-hp-box').className = `hp-bg ${pPct <= 20 ? 'critical' : ''}`;
+
+        const mPct = Math.max(0, (monster.hp / monster.maxHp) * 100);
+        const mBar = document.getElementById('m-hp-bar');
+        mBar.style.width = mPct + "%";
+        mBar.style.backgroundColor = `hsl(${mPct * 1.2}, 80%, 45%)`;
+        document.getElementById('m-hp-text').innerText = Math.ceil(monster.hp);
+        document.getElementById('m-hp-box').className = `hp-bg ${mPct <= 20 ? 'critical' : ''}`;
+
+        document.getElementById('cash').innerText = player.cash;
+        document.getElementById('gems').innerText = player.gems;
+        
+        const lvlEl = document.getElementById('lvl');
+        lvlEl.innerText = player.level;
+        const lvlCont = document.getElementById('lvl-display');
+        lvlCont.className = player.level === 25 ? 'lvl-final' : (isBossLevel(player.level) ? 'lvl-boss' : 'lvl-normal');
+        
+        document.getElementById('m-avatar').innerText = monsterData[player.level].icon;
+    }
+
+    async function useWeapon(id) {
+        if (isBusy || player.hp <= 0 || monster.hp <= 0) return;
+        const w = weapons[id];
+        if (w.count <= 0 && id !== 'pin') return;
+        if (w.currentCd > 0) return;
+
+        isBusy = true;
+        const isBoss = isBossLevel(player.level);
+        
+        if (id === 'shield') { w.maxUses = isBoss ? 2 : Infinity; }
+
+        const missProb = isBoss ? 0.3 : 0.2;
+        if (Math.random() < missProb && id !== 'med') {
+            flashAction('p', "👾 NÉ ĐÒN!", "var(--w)");
+        } else {
+            let dmg = Math.floor(Math.random() * (w.dmg[1] - w.dmg[0] + 1)) + w.dmg[0];
+            if (dmg > 0) {
+                monster.hp = Math.max(0, monster.hp - dmg);
+                triggerHit('m');
+                flashAction('p', `${w.icon} -${dmg} ❤️`);
+            } else if (w.heal) {
+                player.hp = player.maxHp;
+                flashAction('p', `💊 FULL ❤️`);
+            }
+        }
+
+        if (id !== 'pin') {
+            w.count--;
+            if (w.maxUses && w.maxUses !== Infinity) {
+                w.currentUses++;
+                if (w.currentUses >= w.maxUses) {
+                    w.currentCd = w.cooldown + 1;
+                    w.currentUses = 0;
+                }
+            }
+        }
+
+        updateBars();
+        if (monster.hp <= 0) {
+            setTimeout(handleVictory, 800);
+            isBusy = false;
+            return;
+        }
+
+        await new Promise(r => setTimeout(r, 800));
+
+        const mData = monsterData[player.level];
+        const mRoll = Math.random();
+        
+        if (mRoll < 0.2) { 
+            const healPct = isBoss ? 0.3 : 0.2;
+            const healAmt = monster.maxHp * healPct;
+            monster.hp = Math.min(monster.maxHp, monster.hp + healAmt);
+            flashAction('m', `✨ +${Math.round(healAmt)} HP`, "var(--b)");
+        } else { 
+            let mDmg = Math.floor(Math.random() * (mData.dmg[1] - mData.dmg[0] + 1)) + mData.dmg[0];
+            if (w.block) mDmg = 0; 
+            
+            player.hp = Math.max(0, player.hp - mDmg);
+            if (mDmg > 0) triggerHit('p');
+            flashAction('m', w.block ? `🛡️ CHẶN!` : `👾 -${mDmg} ❤️`, "var(--d)");
+        }
+
+        for (let k in weapons) {
+            if (weapons[k].currentCd > 0) weapons[k].currentCd--;
+        }
+
+        updateBars();
+        renderWeapons();
+        isBusy = false;
+        
+        if (player.hp <= 0) {
+            setTimeout(() => { alert("GAME OVER! Bạn đã gục ngã tại Level " + player.level); location.reload(); }, 300);
+        }
+    }
+
+    function triggerHit(who) { document.getElementById(who + '-avatar').classList.add('hit-effect'); }
+
+    function flashAction(who, text, color) {
+        const el = document.getElementById(who + '-action');
+        el.innerText = text;
+        if(color) el.style.color = color;
+        el.classList.add('show-action');
+        setTimeout(() => el.classList.remove('show-action'), 1000);
+    }
+
+    function renderWeapons() {
+        const grid = document.getElementById('weapon-grid');
+        grid.innerHTML = '';
+        for (let id in weapons) {
+            const w = weapons[id];
+            const isCd = w.currentCd > 0;
+            const isNoStock = w.count <= 0 && id !== 'pin';
+            grid.innerHTML += `
+                <button class="w-btn" onclick="useWeapon('${id}')" ${isNoStock || isCd ? 'disabled' : ''}>
+                    <span class="icon">${w.icon}</span>
+                    <span class="count" style="${id==='pin' ? 'display:none' : ''}">${w.count}</span>
+                    ${isCd ? `<div class="cooldown-overlay">${w.currentCd}</div>` : ''}
+                </button>
+            `;
+        }
+    }
+
+    function handleVictory() {
+        const currentHp = Math.ceil(player.hp);
+        const isBoss = isBossLevel(player.level);
+        const multiplier = isBoss ? 2 : 1;
+        
+        // Máu còn lại = tiền cộng thêm
+        let c = currentHp * multiplier; 
+        
+        // Máu còn lại bỏ hàng đơn vị = kim cương
+        // Ví dụ: 156 HP -> 15 Kim cương
+        let g = Math.floor(currentHp / 10) * multiplier; 
+        
+        player.cash += c; 
+        player.gems += g;
+        
+        document.getElementById('reward-cash').innerText = c;
+        document.getElementById('reward-gems').innerText = g;
+        
+        document.getElementById('win-status').innerText = isBoss ? "BOSS DEFEATED! (X2 REWARDS)" : "CHIẾN THẮNG!";
+        document.getElementById('win-status').style.color = isBoss ? "var(--w)" : "var(--s)";
+        
+        changeScreen('screen-result');
+    }
+
+    function renderShop() {
+        document.getElementById('shop-cash').innerText = player.cash;
+        document.getElementById('shop-gems').innerText = player.gems;
+        const grid = document.getElementById('shop-grid');
+        grid.innerHTML = '';
+        combos.forEach((c, idx) => {
+            const can = (!c.cost.cash || player.cash >= c.cost.cash) && (!c.cost.gems || player.gems >= c.cost.gems);
+            let costLabel = c.cost.cash ? `${c.cost.cash}💵` : "";
+            if (c.cost.gems) costLabel += (costLabel ? " " : "") + `${c.cost.gems}💎`;
+            
+            grid.innerHTML += `
+                <div class="combo-card" style="background:#2d3748; padding:10px; border:1px solid #4a5568; border-radius:8px; text-align:center; ${!can ? 'opacity:0.4' : ''}">
+                    <strong style="font-size:12px">${c.name}</strong><br>
+                    <button class="buy-btn" style="width:100%; margin-top:5px; background:var(--s); color:white; border:none; padding:8px; border-radius:4px; cursor:pointer; font-size:11px" 
+                            onclick="buyCombo(${idx})" ${!can ? 'disabled' : ''}>${costLabel}</button>
+                </div>
+            `;
+        });
+    }
+
+    function buyCombo(idx) {
+        const c = combos[idx];
+        if (c.cost.cash) player.cash -= c.cost.cash;
+        if (c.cost.gems) player.gems -= c.cost.gems;
+        const results = [];
+        for (let i = 0; i < c.items; i++) {
+            let r = Math.random() * 100, acc = 0;
+            for (let p of c.prob) {
+                acc += p.p;
+                if (r <= acc) { weapons[p.id].count++; results.push(weapons[p.id].icon); break; }
+            }
+        }
+        const container = document.getElementById('unbox-list');
+        container.innerHTML = '';
+        results.forEach((icon, i) => {
+            const div = document.createElement('div');
+            div.className = 'unbox-item';
+            div.style.animationDelay = (i * 0.05) + 's';
+            div.innerHTML = icon;
+            container.appendChild(div);
+        });
+        changeScreen('screen-unbox');
+    }
+
+    function nextLevel() {
+        if (player.level >= 25) { alert("CHÚC MỪNG PHÁ ĐẢO THÀNH CÔNG!"); return; }
+        player.level++;
+        const mData = monsterData[player.level];
+        monster.maxHp = mData.hp;
+        monster.hp = monster.maxHp;
+        player.hp = player.maxHp; 
+        for (let k in weapons) { 
+            weapons[k].currentCd = 0; 
+            weapons[k].currentUses = 0;
+        }
+        changeScreen('screen-battle');
+        updateBars();
+        renderWeapons();
+    }
+
+    function changeScreen(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        if (id === 'screen-shop') renderShop();
+    }
+
+    updateBars();
+    renderWeapons();
+</script>
+</body>
+</html>
